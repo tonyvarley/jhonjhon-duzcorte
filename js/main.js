@@ -328,6 +328,67 @@
     });
   }
 
+  /* ---------------- dias especiais (domingo liberado / folga) ----------------
+     Domingo é fechado por padrão. Se o dono liberar um domingo no
+     painel, ele aparece pro cliente com a grade de sábado. Se ele
+     fechar um dia normal (folga/feriado), o dia sai da agenda.
+     Exceções moram em barbearia_dias_especiais (banco) ou, no modo
+     demonstração, neste navegador. Se a leitura falhar (ex.: SQL da
+     atualização ainda não rodado), vale o comportamento de sempre:
+     domingo fechado, resto aberto. */
+  var DIAS_ESPECIAIS_KEY = "jj_dias_especiais_v1";
+  var DIAS_ESPECIAIS = {}; // { "2026-12-20": true|false }
+  function lerDiasEspeciaisDemo() {
+    try { return JSON.parse(localStorage.getItem(DIAS_ESPECIAIS_KEY)) || {}; } catch (e) { return {}; }
+  }
+  function carregarDiasEspeciais() {
+    if (!usandoSupabase) { DIAS_ESPECIAIS = lerDiasEspeciaisDemo(); return Promise.resolve(DIAS_ESPECIAIS); }
+    return sbFetch("/rest/v1/barbearia_dias_especiais?select=data,aberto&data=gte." + isoDe(new Date()) + "&order=data.asc")
+      .then(function (linhas) {
+        DIAS_ESPECIAIS = {};
+        (linhas || []).forEach(function (l) { DIAS_ESPECIAIS[l.data] = l.aberto === true; });
+        return DIAS_ESPECIAIS;
+      })
+      .catch(function () { DIAS_ESPECIAIS = {}; return DIAS_ESPECIAIS; });
+  }
+  // Estado de um dia: exceção do dono manda; sem exceção, domingo
+  // fechado e os outros dias abertos.
+  function estadoDia(iso) {
+    var domingo = dataDeIso(iso).getDay() === 0;
+    var temExcecao = Object.prototype.hasOwnProperty.call(DIAS_ESPECIAIS, iso);
+    var aberto = temExcecao ? DIAS_ESPECIAIS[iso] === true : !domingo;
+    return { aberto: aberto, excecao: temExcecao, domingo: domingo };
+  }
+  // aberto: true (liberar) | false (fechar/folga) | null (voltar ao normal)
+  function salvarDiaEspecial(iso, aberto) {
+    if (!usandoSupabase) {
+      var mapa = lerDiasEspeciaisDemo();
+      if (aberto === null) delete mapa[iso]; else mapa[iso] = aberto;
+      try { localStorage.setItem(DIAS_ESPECIAIS_KEY, JSON.stringify(mapa)); }
+      catch (e) { return Promise.reject(new Error("Sem espaço neste navegador pra salvar a demonstração.")); }
+      DIAS_ESPECIAIS = mapa;
+      return Promise.resolve();
+    }
+    if (aberto === null) {
+      return sbFetch("/rest/v1/barbearia_dias_especiais?data=eq." + encodeURIComponent(iso), {
+        method: "DELETE", prefer: "return=representation"
+      }).then(function (linhas) {
+        if (!linhas || !linhas.length) throw new Error("Esse login não tem permissão pra mexer nos dias da barbearia.");
+        delete DIAS_ESPECIAIS[iso];
+      });
+    }
+    // Upsert: cria ou troca a exceção daquela data. return=representation
+    // pra não fingir que salvou se a trava barrar.
+    return sbFetch("/rest/v1/barbearia_dias_especiais?on_conflict=data", {
+      method: "POST",
+      prefer: "resolution=merge-duplicates,return=representation",
+      body: { data: iso, aberto: aberto }
+    }).then(function (linhas) {
+      if (!linhas || !linhas.length) throw new Error("Esse login não tem permissão pra mexer nos dias da barbearia.");
+      DIAS_ESPECIAIS[iso] = aberto;
+    });
+  }
+
   /* ---------------- datas e horários ---------------- */
   function isoDe(data) {
     var m = String(data.getMonth() + 1).padStart(2, "0");
@@ -349,15 +410,17 @@
     var dias = [], hoje = new Date();
     for (var i = 0; i < CFG.diasParaAgendar; i++) {
       var d = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + i);
-      dias.push({ data: d, iso: isoDe(d), fechado: CFG.horario.diasFechados.indexOf(d.getDay()) !== -1 });
+      var iso = isoDe(d), est = estadoDia(iso);
+      dias.push({ data: d, iso: iso, fechado: !est.aberto, domingo: est.domingo, excecao: est.excecao });
     }
     return dias;
   }
-  // Blocos de atendimento do dia (semana x sábado; domingo fechado).
+  // Blocos do dia: semana x sábado. Domingo liberado usa a grade de
+  // sábado; dia fechado (domingo normal ou folga) não tem horário.
   function blocosDoDia(iso) {
+    if (!estadoDia(iso).aberto) return [];
     var diaSemana = dataDeIso(iso).getDay();
-    if (CFG.horario.diasFechados.indexOf(diaSemana) !== -1) return [];
-    return diaSemana === 6 ? CFG.horario.blocos.sabado : CFG.horario.blocos.semana;
+    return (diaSemana === 6 || diaSemana === 0) ? CFG.horario.blocos.sabado : CFG.horario.blocos.semana;
   }
   // Horários possíveis p/ um serviço num dia, já marcando ocupados e passados.
   // O serviço precisa caber inteiro num bloco: não atravessa o almoço
@@ -703,7 +766,8 @@
     bookingOverlay.setAttribute("aria-hidden", "false");
     document.body.classList.add("locked");
     if (lenis) lenis.stop();
-    renderAgendamento();
+    bookingBody.innerHTML = '<p style="color:var(--muted-claro)">Carregando a agenda…</p>';
+    carregarDiasEspeciais().then(renderAgendamento);
   }
   function fecharAgendamento() {
     bookingOverlay.classList.remove("open");
@@ -760,17 +824,23 @@
       bookingBody.innerHTML =
         '<p style="color:var(--muted-claro);margin-bottom:1.1rem">Serviço: <strong style="color:var(--offwhite)">' +
         esc(s2.nome) + "</strong> · " + preco(s2.preco) + " · " + duracaoTexto(s2.duracaoMin) + "</p>" +
-        '<div class="dias">' + dias.map(function (d) {
+        '<div class="dias">' + dias.filter(function (d) {
+          // Domingo fechado nem aparece; só entra se o dono liberou.
+          return !(d.domingo && d.fechado);
+        }).map(function (d) {
           var sel = bk.dataISO === d.iso;
-          return '<button type="button" class="dia' + (sel ? " selected" : "") + '" data-bk-dia="' + d.iso + '"' +
+          var rotulo = d.fechado ? "folga"
+            : (d.domingo ? "aberto!" : d.data.toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""));
+          return '<button type="button" class="dia' + (sel ? " selected" : "") +
+            (d.domingo && !d.fechado ? " dia-liberado" : "") + '" data-bk-dia="' + d.iso + '"' +
             (d.fechado ? " disabled" : "") + ">" +
             "<small>" + d.data.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "") + "</small>" +
             "<strong>" + d.data.getDate() + "</strong>" +
-            "<span>" + (d.fechado ? "fechado" : d.data.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "")) + "</span>" +
+            "<span>" + rotulo + "</span>" +
           "</button>";
         }).join("") + "</div>" +
         '<p style="color:var(--muted-claro);font-size:.9rem">' + CFG.horario.texto +
-        ". Domingo fechado.</p>" +
+        ". Domingo só aparece aqui quando o Jhon Jhon libera na agenda.</p>" +
         navHtml("Ver horários →", !!bk.dataISO);
       $$("[data-bk-dia]", bookingBody).forEach(function (b) {
         b.addEventListener("click", function () {
@@ -838,7 +908,12 @@
     if (whats.length < 10 || whats.length > 13) { erro.textContent = "Confere o WhatsApp com DDD, por favor."; $("#bkWhats").focus(); return; }
     erro.textContent = "";
     var s = servicoPorId(bk.servicoId);
-    carregarServicos().then(function () {
+    Promise.all([carregarServicos(), carregarDiasEspeciais()]).then(function () {
+      if (!estadoDia(bk.dataISO).aberto) {
+        toast("Esse dia acabou de fechar na agenda. Escolhe outro 🙏");
+        bk.dataISO = null; bk.hora = null; bk.passo = 2; renderAgendamento();
+        return null;
+      }
       s = servicoPorId(bk.servicoId);
       if (!s || s.ativo === false) {
         erro.textContent = "Esse serviço não está disponível agora. Escolhe outro, por favor.";
@@ -865,23 +940,20 @@
         toast("Ops! Esse horário acabou de ser ocupado. Escolhe outro 🙏");
         bk.hora = null; bk.passo = 3; renderAgendamento();
       } else {
-        erro.textContent = "Não consegui salvar agora. Confere a internet e tenta de novo — ou chama no WhatsApp.";
+        erro.textContent = "Não consegui salvar agora. Confere a internet e tenta de novo — ou chama no Instagram.";
       }
     });
   }
   function mostrarSucesso(s, nome) {
     $$("#bookingSteps li").forEach(function (li) { li.classList.add("done"); li.classList.remove("active"); });
-    var msg = "Olá, Jhon Jhon! Sou " + nome + " e acabei de agendar pelo site:\n" +
-      "✂ " + s.nome + "\n📅 " + dataBonita(bk.dataISO) + " às " + bk.hora + "\n💈 " + preco(s.preco);
-    var linkWhats = "https://wa.me/" + CFG.whatsapp + "?text=" + encodeURIComponent(msg);
     bookingBody.innerHTML =
       '<div class="sucesso">' +
         '<div class="sucesso-icone" aria-hidden="true">✂</div>' +
         "<h3>Horário reservado!</h3>" +
         "<p>" + esc(nome.split(" ")[0]) + ", sua cadeira tá guardada: <strong style='color:var(--offwhite)'>" +
         esc(s.nome) + "</strong>, <span style='text-transform:capitalize'>" + esc(dataBonita(bk.dataISO)) +
-        "</span> às " + esc(bk.hora) + ".<br>Confirma no WhatsApp pra fechar:</p>" +
-        '<a class="btn btn-whats btn-big" href="' + linkWhats + '" target="_blank" rel="noopener">Confirmar no WhatsApp</a>' +
+        "</span> às " + esc(bk.hora) + ".<br>Te esperamos na cadeira! Qualquer dúvida, chama no Instagram:</p>" +
+        '<a class="btn btn-gold btn-big" href="' + CFG.instagramUrl + '" target="_blank" rel="noopener">Ver o Instagram</a>' +
         '<button type="button" class="btn btn-outline" id="bkFechar">Voltar pro site</button>' +
       "</div>";
     $("#bkFechar").addEventListener("click", fecharAgendamento);
@@ -968,12 +1040,16 @@
       '<button type="button" role="tab" data-admin-tab="agenda" class="' +
         (ativa === "agenda" ? "active" : "") + '">Agenda</button>' +
       '<button type="button" role="tab" data-admin-tab="servicos" class="' +
-        (ativa === "servicos" ? "active" : "") + '">Serviços e fotos</button></div>';
+        (ativa === "servicos" ? "active" : "") + '">Serviços e fotos</button>' +
+      '<button type="button" role="tab" data-admin-tab="dias" class="' +
+        (ativa === "dias" ? "active" : "") + '">Dias especiais</button></div>';
   }
   function ligarAdminTabs() {
     $$("[data-admin-tab]", adminBody).forEach(function (b) {
       b.addEventListener("click", function () {
-        if (b.getAttribute("data-admin-tab") === "servicos") renderServicosAdmin();
+        var aba = b.getAttribute("data-admin-tab");
+        if (aba === "servicos") renderServicosAdmin();
+        else if (aba === "dias") renderDiasAdmin();
         else renderAgenda();
       });
     });
@@ -1069,6 +1145,69 @@
             btn.disabled = false;
             fb.textContent = (e && e.message) || "Não consegui salvar. Tenta de novo.";
           });
+        });
+      });
+    });
+  }
+  // Dias especiais: liberar um domingo ou fechar um dia (folga).
+  function renderDiasAdmin() {
+    adminBody.innerHTML = '<p style="color:var(--muted-claro)">Carregando os dias…</p>';
+    carregarDiasEspeciais().then(function () {
+      var itens = proximosDias().map(function (d) {
+        var estado, tagClasse, botao;
+        if (d.excecao && d.domingo && !d.fechado) {
+          estado = "Domingo liberado ✂"; tagClasse = "status-agendado";
+          botao = '<button type="button" class="mini-btn" data-dia-normal="' + d.iso + '">Voltar ao normal</button>';
+        } else if (d.excecao && d.fechado) {
+          estado = "Fechado (folga)"; tagClasse = "status-bloqueado";
+          botao = '<button type="button" class="mini-btn" data-dia-normal="' + d.iso + '">Voltar ao normal</button>';
+        } else if (d.domingo) {
+          estado = "Domingo fechado"; tagClasse = "status-bloqueado";
+          botao = '<button type="button" class="mini-btn" data-dia-abrir="' + d.iso + '">Liberar domingo</button>';
+        } else {
+          estado = "Aberto normal"; tagClasse = "status-concluido";
+          botao = '<button type="button" class="mini-btn perigo" data-dia-fechar="' + d.iso + '">Fechar neste dia</button>';
+        }
+        return '<div class="agenda-item dia-especial-item">' +
+          '<span class="agenda-info"><strong style="text-transform:capitalize">' + esc(dataBonita(d.iso)) + "</strong>" +
+          "<span>" + (d.domingo && !d.fechado ? "Grade de sábado: 9h–12h30 e 14h–19h" : estado) + "</span></span>" +
+          '<span class="status-tag ' + tagClasse + '">' + estado + "</span>" +
+          '<span class="agenda-acoes">' + botao + "</span></div>";
+      }).join("");
+      adminBody.innerHTML =
+        '<div class="admin-head"><div><p class="eyebrow">Área do barbeiro</p>' +
+        '<h2 class="panel-title" style="margin-bottom:0">Dias <em>especiais</em></h2></div>' +
+        '<button type="button" class="mini-btn" id="admSair">Sair</button></div>' +
+        adminTabsHtml("dias") +
+        '<p class="servicos-ajuda">Quer atender num domingo? Toca em <strong>Liberar domingo</strong> e ele ' +
+        "aparece pros clientes com o horário de sábado. Precisa de folga num dia normal? " +
+        "<strong>Fechar neste dia</strong> tira ele da agenda. <strong>Voltar ao normal</strong> desfaz.</p>" +
+        itens +
+        (usandoSupabase
+          ? '<p class="demo-aviso">Vale na hora pra todo mundo que abrir o site.</p>'
+          : '<p class="demo-aviso">Modo demonstração: fica salvo só neste navegador, pra testar.</p>');
+      ligarAdminTabs();
+      function alternar(iso, aberto, msg) {
+        salvarDiaEspecial(iso, aberto).then(function () {
+          toast(msg);
+          renderDiasAdmin();
+        }).catch(function (e) {
+          toast((e && e.message) || "Não consegui salvar. Confere a internet e tenta de novo.");
+        });
+      }
+      $$("[data-dia-abrir]", adminBody).forEach(function (b) {
+        b.addEventListener("click", function () {
+          alternar(b.getAttribute("data-dia-abrir"), true, "Domingo liberado! Já aparece pros clientes ✂");
+        });
+      });
+      $$("[data-dia-fechar]", adminBody).forEach(function (b) {
+        b.addEventListener("click", function () {
+          alternar(b.getAttribute("data-dia-fechar"), false, "Dia fechado na agenda.");
+        });
+      });
+      $$("[data-dia-normal]", adminBody).forEach(function (b) {
+        b.addEventListener("click", function () {
+          alternar(b.getAttribute("data-dia-normal"), null, "Voltou ao normal.");
         });
       });
     });
@@ -1174,9 +1313,6 @@
   });
 
   /* ---------------- rodapé ---------------- */
-  $("#footerWhats").href = "https://wa.me/" + CFG.whatsapp + "?text=" +
-    encodeURIComponent("Olá, Jhon Jhon! Quero agendar um horário ✂");
-  $("#footerWhats").textContent = "WhatsApp " + CFG.whatsappExibicao;
   $("#footerHorario").textContent = CFG.horario.texto;
   $("#anoAtual").textContent = new Date().getFullYear();
 

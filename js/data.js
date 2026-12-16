@@ -9,9 +9,6 @@ window.JJ = {
     instagram: "@jhonjhon_duzcorte",
     instagramUrl: "https://www.instagram.com/jhonjhon_duzcorte",
     endereco: "Tv. Isaura, 170 - Jacarecanga, Fortaleza",
-    // PROVISÓRIO: número vindo do Instagram. Troque aqui se mudar.
-    whatsapp: "5585986945077",
-    whatsappExibicao: "85 98694-5077",
     // Horário real (confirmado pelo Tony com a grade do Jhon Jhon).
     // Blocos de atendimento: o serviço precisa caber inteiro dentro de um
     // bloco — não atravessa a pausa do almoço nem passa do fechamento.
@@ -27,9 +24,9 @@ window.JJ = {
           { inicio: "14:00", fim: "19:00" }
         ]
       },
-      texto: "Seg–Sex 9h–12h e 14h–19h · Sáb 9h–12h30 e 14h–19h"
+      texto: "Seg–Sex 9h–12h e 14h–19h · Sáb 9h–12h30 e 14h–19h · Domingo só quando liberado na agenda"
     },
-    diasParaAgendar: 14,
+    diasParaAgendar: 20,
     intervaloMin: 30,
     // Agenda real online: o banco da barbearia mora dentro do projeto
     // voxellab-3d do Supabase, separado da loja por travas de login
