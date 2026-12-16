@@ -136,6 +136,18 @@ window.JJ = {
       imagemTamanho: "900 × 1100"
     },
     {
+      id: "corte-reflexo-alinhado",
+      nome: "Corte + Reflexo Alinhado",
+      secao: "cor-e-estilo",
+      preco: 80,
+      duracaoMin: 60,
+      descricao: "Reflexo alinhado fio a fio, com o desenho bem marcado e o corte pra fechar o visual.",
+      destaques: ["Reflexo alinhado e marcado", "Desenho limpo, sem borrar", "Corte incluso no serviço"],
+      cores: { clara: "#F2EFE6", forte: "#C9A227" },
+      imagem: "assets/corte-reflexo.jpg",
+      imagemTamanho: "900 × 1100"
+    },
+    {
       id: "corte-colorimetria-vermelho",
       nome: "Corte + Colorimetria / Vermelho",
       secao: "cor-e-estilo",
@@ -181,6 +193,18 @@ window.JJ = {
       destaques: ["Rápido: 15 minutos", "Renova o desenho do corte", "Ideal entre cortes"],
       cores: { clara: "#F7E3B0", forte: "#8A6A1F" },
       imagem: "assets/pigmentacao.jpg",
+      imagemTamanho: "900 × 1100"
+    },
+    {
+      id: "pezinho",
+      nome: "Pezinho",
+      secao: "acabamento",
+      preco: 15,
+      duracaoMin: 10,
+      descricao: "Acabamento rápido do contorno pra manter o corte alinhado entre uma visita e outra.",
+      destaques: ["Rápido: 10 minutos", "Contorno limpo e alinhado", "Ideal entre cortes"],
+      cores: { clara: "#EDEAE2", forte: "#8A6A1F" },
+      imagem: "assets/pezinho.jpg",
       imagemTamanho: "900 × 1100"
     }
   ],
