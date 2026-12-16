@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=5">
+<link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
 
@@ -188,12 +188,12 @@
   <button class="overlay-close" id="detailClose" type="button" aria-label="Fechar detalhe">×</button>
   <button class="detail-arrow detail-prev" id="detailPrev" type="button" aria-label="Serviço anterior">←</button>
   <button class="detail-arrow detail-next" id="detailNext" type="button" aria-label="Próximo serviço">→</button>
-  <div class="detail-content" id="detailContent"></div>
+  <div class="detail-content" id="detailContent" data-lenis-prevent></div>
 </div>
 
 <!-- AGENDAMENTO -->
 <div id="bookingOverlay" class="overlay overlay-panel" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Agendar horário">
-  <div class="panel">
+  <div class="panel" data-lenis-prevent>
     <button class="overlay-close" id="bookingClose" type="button" aria-label="Fechar agendamento">×</button>
     <p class="eyebrow">Agendamento</p>
     <h2 class="panel-title">Marca teu <em>horário</em></h2>
@@ -209,7 +209,7 @@
 
 <!-- ÁREA DO BARBEIRO -->
 <div id="adminOverlay" class="overlay overlay-panel" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Área do barbeiro">
-  <div class="panel panel-wide">
+  <div class="panel panel-wide" data-lenis-prevent>
     <button class="overlay-close" id="adminClose" type="button" aria-label="Fechar área do barbeiro">×</button>
     <div id="adminBody"></div>
   </div>
@@ -220,7 +220,7 @@
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.14/dist/lenis.min.js"></script>
-<script src="js/data.js?v=5"></script>
-<script src="js/main.js?v=5"></script>
+<script src="js/data.js?v=6"></script>
+<script src="js/main.js?v=6"></script>
 </body>
 </html>
