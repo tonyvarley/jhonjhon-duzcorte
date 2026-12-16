@@ -435,3 +435,9 @@ body.locked{overflow:hidden}
 .ativo-check input{width:20px;height:20px;accent-color:var(--dourado)}
 .servico-edit-acoes{display:flex;gap:.9rem;align-items:center;margin-top:1rem;flex-wrap:wrap}
 .servico-feedback{color:var(--dourado);font-size:.9rem;font-weight:600}
+
+/* dias especiais: domingo liberado + lista do painel */
+.dia-liberado{border-color:var(--dourado);box-shadow:inset 0 0 0 1px var(--dourado)}
+.dia-liberado span{color:var(--dourado);font-weight:700}
+.dia-especial-item .agenda-info strong{font-size:1rem}
+@media(max-width:520px){.dia-especial-item .agenda-acoes{width:100%}.dia-especial-item .mini-btn{width:100%}}
