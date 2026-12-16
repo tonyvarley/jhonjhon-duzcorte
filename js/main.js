@@ -328,6 +328,75 @@
     });
   }
 
+
+  /* ---------------- fotos do site (capas + foto do barbeiro) ----------------
+     As capas das 3 seções e a foto da seção "O barbeiro" o dono troca
+     no painel, igual às fotos dos serviços. No banco moram em
+     barbearia_fotos_site (chave -> foto_url); sem foto lá, vale o
+     arquivo de assets/ ou o espaço reservado elegante. */
+  var FOTOS_SITE_DEFS = [
+    { chave: "capa-na-regua", nome: "Capa — Na Régua", arquivo: "assets/secao-na-regua.jpg", tamanho: "1200 × 900" },
+    { chave: "capa-cor-e-estilo", nome: "Capa — Cor & Estilo", arquivo: "assets/secao-cor-e-estilo.jpg", tamanho: "1200 × 900" },
+    { chave: "capa-acabamento", nome: "Capa — Acabamento", arquivo: "assets/secao-acabamento.jpg", tamanho: "1200 × 900" },
+    { chave: "foto-barbeiro", nome: "Sua foto (seção O barbeiro)", arquivo: "assets/jhonjhon.jpg", tamanho: "900 × 1100" }
+  ];
+  var FOTOS_SITE = {}; // { chave: fotoUrl }
+  var FOTOS_SITE_KEY = "jj_fotos_site_v1";
+  function lerFotosSiteDemo() {
+    try { return JSON.parse(localStorage.getItem(FOTOS_SITE_KEY)) || {}; } catch (e) { return {}; }
+  }
+  function carregarFotosSite() {
+    if (!usandoSupabase) { FOTOS_SITE = lerFotosSiteDemo(); return Promise.resolve(FOTOS_SITE); }
+    return sbFetch("/rest/v1/barbearia_fotos_site?select=chave,foto_url")
+      .then(function (linhas) {
+        FOTOS_SITE = {};
+        (linhas || []).forEach(function (l) { if (l.foto_url) FOTOS_SITE[l.chave] = l.foto_url; });
+        return FOTOS_SITE;
+      })
+      .catch(function () { return FOTOS_SITE; }); // SQL ainda não rodado/sem internet: fica o atual
+  }
+  function imagemCapa(secao) { return FOTOS_SITE["capa-" + secao.id] || secao.capa; }
+  function aplicarFotoBarbeiro() {
+    var wrap = $(".sobre-foto");
+    if (!wrap) return;
+    var img = $("img", wrap);
+    var url = FOTOS_SITE["foto-barbeiro"];
+    if (url && img) {
+      img.src = url;
+      wrap.classList.remove("img-missing");
+    } else if (img && img.getAttribute("src") !== "assets/jhonjhon.jpg") {
+      img.src = "assets/jhonjhon.jpg";
+      if (img.complete && img.naturalWidth === 0) wrap.classList.add("img-missing");
+    }
+  }
+  // fotoUrl: string (salvar/trocar) ou null (remover, volta ao reservado)
+  function salvarFotoSite(chave, fotoUrl) {
+    if (!usandoSupabase) {
+      var mapa = lerFotosSiteDemo();
+      if (fotoUrl) mapa[chave] = fotoUrl; else delete mapa[chave];
+      try { localStorage.setItem(FOTOS_SITE_KEY, JSON.stringify(mapa)); }
+      catch (e) { return Promise.reject(new Error("Sem espaço neste navegador pra guardar a foto da demonstração. Tenta uma foto menor.")); }
+      FOTOS_SITE = mapa;
+      return Promise.resolve();
+    }
+    if (!fotoUrl) {
+      return sbFetch("/rest/v1/barbearia_fotos_site?chave=eq." + encodeURIComponent(chave), {
+        method: "DELETE", prefer: "return=representation"
+      }).then(function (linhas) {
+        if (!linhas || !linhas.length) throw new Error("Esse login não tem permissão pra mexer nas fotos do site.");
+        delete FOTOS_SITE[chave];
+      });
+    }
+    return sbFetch("/rest/v1/barbearia_fotos_site?on_conflict=chave", {
+      method: "POST",
+      prefer: "resolution=merge-duplicates,return=representation",
+      body: { chave: chave, foto_url: fotoUrl, atualizado_em: new Date().toISOString() }
+    }).then(function (linhas) {
+      if (!linhas || !linhas.length) throw new Error("Esse login não tem permissão pra mexer nas fotos do site.");
+      FOTOS_SITE[chave] = fotoUrl;
+    });
+  }
+
   /* ---------------- dias especiais (domingo liberado / folga) ----------------
      Domingo é fechado por padrão. Se o dono liberar um domingo no
      painel, ele aparece pro cliente com a grade de sábado. Se ele
@@ -496,7 +565,7 @@
       '<div class="vitrine-inner">' +
         '<div class="vitrine-top' + (idx % 2 ? " invertida" : "") + '">' +
           '<div class="vitrine-capa ph-wrap">' +
-            '<img src="' + secao.capa + '" alt="Seção ' + esc(secao.titulo) + ' da barbearia" width="1200" height="900" loading="lazy">' +
+            '<img src="' + imagemCapa(secao) + '" alt="Seção ' + esc(secao.titulo) + ' da barbearia" width="1200" height="900" loading="lazy">' +
           "</div>" +
           '<div class="vitrine-info">' +
             '<p class="eyebrow">Seção 0' + (idx + 1) + "</p>" +
@@ -508,7 +577,7 @@
         '<div class="cards">' + cardsHtml + "</div>" +
       "</div>";
     secoesWrap.appendChild(sec);
-    prepararPlaceholder($(".vitrine-capa", sec), secao.capa, secao.capaTamanho, "Capa — " + secao.titulo);
+    if (!FOTOS_SITE["capa-" + secao.id]) prepararPlaceholder($(".vitrine-capa", sec), secao.capa, secao.capaTamanho, "Capa — " + secao.titulo);
     $$(".card", sec).forEach(function (card) {
       var s = servicoPorId(card.getAttribute("data-servico"));
       if (!s.fotoUrl) prepararPlaceholder($(".card-img", card), s.imagem, s.imagemTamanho, s.nome);
@@ -1041,6 +1110,8 @@
         (ativa === "agenda" ? "active" : "") + '">Agenda</button>' +
       '<button type="button" role="tab" data-admin-tab="servicos" class="' +
         (ativa === "servicos" ? "active" : "") + '">Serviços e fotos</button>' +
+      '<button type="button" role="tab" data-admin-tab="fotos-site" class="' +
+        (ativa === "fotos-site" ? "active" : "") + '">Fotos do site</button>' +
       '<button type="button" role="tab" data-admin-tab="dias" class="' +
         (ativa === "dias" ? "active" : "") + '">Dias especiais</button></div>';
   }
@@ -1049,6 +1120,7 @@
       b.addEventListener("click", function () {
         var aba = b.getAttribute("data-admin-tab");
         if (aba === "servicos") renderServicosAdmin();
+        else if (aba === "fotos-site") renderFotosSiteAdmin();
         else if (aba === "dias") renderDiasAdmin();
         else renderAgenda();
       });
@@ -1087,6 +1159,7 @@
             "</div>" +
           "</div></div>";
       }).join("");
+
       adminBody.innerHTML =
         '<div class="admin-head"><div><p class="eyebrow">Área do barbeiro</p>' +
         '<h2 class="panel-title" style="margin-bottom:0">Serviços <em>e fotos</em></h2></div>' +
@@ -1147,6 +1220,104 @@
           });
         });
       });
+    });
+  }
+
+  // Aba separada: capas das seções + foto do barbeiro (não mistura
+  // com os cortes da aba Serviços e fotos).
+  function renderFotosSiteAdmin() {
+    adminBody.innerHTML = '<p style="color:var(--muted-claro)">Carregando as fotos do site…</p>';
+    carregarFotosSite().then(function () {
+
+      var itens =
+        FOTOS_SITE_DEFS.map(function (f) {
+          var atual = FOTOS_SITE[f.chave];
+          return '<div class="servico-edit" data-foto-site-item="' + f.chave + '">' +
+            '<div class="servico-edit-foto">' +
+              (atual
+                ? '<img src="' + esc(atual) + '" alt="' + esc(f.nome) + '" width="120" height="140">'
+                : '<div class="foto-site-vazia">Sem foto<br>ainda</div>') +
+              '<label class="mini-btn foto-btn">Trocar foto' +
+                '<input type="file" accept="image/jpeg,image/png,image/webp" data-foto-site="' + f.chave + '" hidden>' +
+              "</label></div>" +
+            '<div class="servico-edit-campos"><h3>' + esc(f.nome) + "</h3>" +
+              '<p class="foto-site-dica">Tamanho ideal: ' + esc(f.tamanho) + " px</p>" +
+              '<div class="servico-edit-acoes">' +
+                '<button type="button" class="btn btn-gold btn-small" data-salvar-foto-site="' + f.chave + '">Salvar</button>' +
+                (atual ? '<button type="button" class="mini-btn perigo" data-remover-foto-site="' + f.chave + '">Remover foto</button>' : "") +
+                '<span class="servico-feedback" data-feedback-foto-site="' + f.chave + '" role="status"></span>' +
+              "</div></div></div>";
+        }).join("");
+      adminBody.innerHTML =
+        '<div class="admin-head"><div><p class="eyebrow">Área do barbeiro</p>' +
+        '<h2 class="panel-title" style="margin-bottom:0">Fotos <em>do site</em></h2></div>' +
+        '<button type="button" class="mini-btn" id="admSair">Sair</button></div>' +
+        adminTabsHtml("fotos-site") +
+        '<p class="servicos-ajuda">As capas das seções e a sua foto: escolhe a foto e toca em Salvar — ' +
+        "o site atualiza na hora, sem mexer em arquivo nenhum.</p>" +
+        itens +
+        (usandoSupabase
+          ? '<p class="demo-aviso">Salvando direto no banco: vale pra todo mundo que abrir o site.</p>'
+          : '<p class="demo-aviso">Modo demonstração: as mudanças ficam salvas só neste navegador, pra testar. ' +
+            "Com o banco ligado, salvam de verdade e a foto vai pra pasta da barbearia.</p>");
+      ligarAdminTabs();
+      // Fotos do site: prévia, salvar (upload + upsert) e remover.
+      $$("[data-foto-site]", adminBody).forEach(function (input) {
+        input.addEventListener("change", function () {
+          var arquivo = input.files && input.files[0];
+          if (!arquivo) return;
+          var caixa = input.closest(".servico-edit").querySelector(".servico-edit-foto");
+          var img = caixa.querySelector("img");
+          if (!img) {
+            caixa.querySelector(".foto-site-vazia").outerHTML =
+              '<img alt="Prévia da foto" width="120" height="140">';
+            img = caixa.querySelector("img");
+          }
+          try { img.src = URL.createObjectURL(arquivo); }
+          catch (e) { fotoParaDemo(arquivo).then(function (u) { img.src = u; }); }
+          var fb = $('[data-feedback-foto-site="' + input.getAttribute("data-foto-site") + '"]', adminBody);
+          if (fb) fb.textContent = "Foto nova escolhida — toca em Salvar pra valer.";
+        });
+      });
+      $$("[data-salvar-foto-site]", adminBody).forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var chave = btn.getAttribute("data-salvar-foto-site");
+          var fb = $('[data-feedback-foto-site="' + chave + '"]', adminBody);
+          var arquivo = $('[data-foto-site="' + chave + '"]', adminBody).files[0];
+          if (!arquivo) { fb.textContent = "Escolhe uma foto primeiro, em Trocar foto."; return; }
+          btn.disabled = true;
+          fb.textContent = "Enviando a foto…";
+          (usandoSupabase ? subirFotoServico("site-" + chave, arquivo) : fotoParaDemo(arquivo))
+            .then(function (fotoUrl) { return salvarFotoSite(chave, fotoUrl); })
+            .then(function () {
+              btn.disabled = false;
+              fb.textContent = "Salvo ✓ Já tá valendo no site.";
+              renderVitrine(); aplicarFotoBarbeiro();
+              toast("Foto do site atualizada ✂");
+              renderFotosSiteAdmin();
+            })
+            .catch(function (e) {
+              btn.disabled = false;
+              fb.textContent = (e && e.message) || "Não consegui salvar. Tenta de novo.";
+            });
+        });
+      });
+      $$("[data-remover-foto-site]", adminBody).forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var chave = btn.getAttribute("data-remover-foto-site");
+          var fb = $('[data-feedback-foto-site="' + chave + '"]', adminBody);
+          btn.disabled = true;
+          salvarFotoSite(chave, null).then(function () {
+            renderVitrine(); aplicarFotoBarbeiro();
+            toast("Foto removida — voltou o espaço reservado.");
+            renderFotosSiteAdmin();
+          }).catch(function (e) {
+            btn.disabled = false;
+            if (fb) fb.textContent = (e && e.message) || "Não consegui remover. Tenta de novo.";
+          });
+        });
+      });
+
     });
   }
   // Dias especiais: liberar um domingo ou fechar um dia (folga).
@@ -1451,8 +1622,9 @@
     });
   }
 
-  carregarServicos().then(function (veioDoBanco) {
-    if (veioDoBanco || !usandoSupabase) renderVitrine();
+  Promise.all([carregarServicos(), carregarFotosSite()]).then(function () {
+    renderVitrine(); // serviços e/ou capas podem ter vindo do banco
+    aplicarFotoBarbeiro();
   });
 
   /* ---------------- loader + entrada do hero ---------------- */
