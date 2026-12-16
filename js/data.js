@@ -34,14 +34,13 @@ window.JJ = {
     // preenchida; falta só colar a chave "anon public" abaixo
     // (Supabase > Settings > API). Com a chave colada, o cliente
     // agenda no celular dele sem criar login, fica salvo online e o
-    // Jhon Jhon vê/edita tudo no painel dele. Enquanto a chave
+    // Jhon Jhon vê/edita tudo na gestão separada dele (repo
+    // jhonjhon-gestao — este site público não tem login nenhum).
+    // Enquanto a chave
     // estiver vazia: modo demonstração, salva só neste navegador.
     // Passo a passo: GUIA-PASSO-A-PASSO.md · Banco: supabase/INSTALAR-TUDO.sql
     supabaseUrl: "https://xeeemijzfwabxmvuwzca.supabase.co",
-    supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhlZWVtaWp6ZndhYnhtdnV3emNhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwMTgwMDMsImV4cCI6MjExMjU5NDAwM30.9-gvMfSVPKyJe4yGTtoshFa02yPnLCLmJ8QykX4YTWU", // <-- COLE A CHAVE "anon public" AQUI
-    // Login de DEMONSTRAÇÃO da área do barbeiro (só no modo demo).
-    // Com o Supabase ligado, vale o e-mail/senha criados no Auth.
-    loginDemo: { usuario: "jhonjhon", senha: "1234" }
+    supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhlZWVtaWp6ZndhYnhtdnV3emNhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwMTgwMDMsImV4cCI6MjExMjU5NDAwM30.9-gvMfSVPKyJe4yGTtoshFa02yPnLCLmJ8QykX4YTWU" // <-- COLE A CHAVE "anon public" AQUI
   },
 
   secoes: [

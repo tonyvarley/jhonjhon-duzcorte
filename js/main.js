@@ -1,8 +1,10 @@
 /* ============================================================
    JHONJHON DUZCORTE — lógica do site
    Cliente agenda SEM login (nome + WhatsApp, dia, hora, corte).
-   Quem altera é o dono: login só dele vê a agenda e edita preço,
-   duração, foto e ativo/inativo de cada serviço.
+   Este site público NÃO tem login nem painel: quem altera é o dono,
+   na gestão separada dele (repo jhonjhon-gestao). Aqui só leitura
+   pública (serviços, capas, dias especiais, horários ocupados) e a
+   criação do agendamento.
    Com a anon key em data.js: tudo no Supabase (projeto voxellab-3d,
    tabelas barbearia_* separadas da loja por travas de papel).
    Sem a chave: modo demonstração em localStorage.
@@ -27,9 +29,9 @@
   function preco(v) { return "R$ " + v.toFixed(2).replace(".", ","); }
   function duracaoTexto(min) { return min >= 60 ? (min / 60) + "h" : min + " min"; }
   function servicoPorId(id) { return SERVICOS.filter(function (s) { return s.id === id; })[0]; }
-  // Pro cliente só existe serviço ativo; o painel do dono vê todos.
+  // Pro cliente só existe serviço ativo (inativo ele nem vê).
   function servicosAtivos() { return SERVICOS.filter(function (s) { return s.ativo !== false; }); }
-  // Foto que o dono subiu no painel (banco/demo) ganha do placeholder.
+  // Foto que o dono subiu na gestão (banco) ganha do placeholder.
   function imagemServico(s) { return s.fotoUrl || s.imagem; }
   function secaoPorId(id) { return SECOES.filter(function (s) { return s.id === id; })[0]; }
 
@@ -47,7 +49,6 @@
      (REST do Supabase, sem SDK). Sem config: demonstração local
      (localStorage, vale só neste navegador). A UI não muda. */
   var DB_KEY = "jj_agendamentos_v1";
-  var TOKEN_KEY = "jj_sb_token";
   var usandoSupabase = !!(CFG.supabaseUrl && CFG.supabaseAnonKey);
   var SB_URL = (CFG.supabaseUrl || "").replace(/\/$/, "");
 
@@ -57,9 +58,6 @@
   function gravarLocal(lista) {
     try { localStorage.setItem(DB_KEY, JSON.stringify(lista)); } catch (e) { /* sem espaço: ignora */ }
   }
-  function tokenBarbeiro() {
-    try { return sessionStorage.getItem(TOKEN_KEY); } catch (e) { return null; }
-  }
   // status interno do site <-> status no banco
   var STATUS_PARA_BANCO = { agendado: "confirmado", concluido: "concluido", bloqueado: "bloqueio" };
   var STATUS_DO_BANCO = { confirmado: "agendado", concluido: "concluido", bloqueio: "bloqueado" };
@@ -68,7 +66,7 @@
     opcoes = opcoes || {};
     var headers = {
       "apikey": CFG.supabaseAnonKey,
-      "Authorization": "Bearer " + (tokenBarbeiro() || CFG.supabaseAnonKey),
+      "Authorization": "Bearer " + CFG.supabaseAnonKey,
       "Content-Type": "application/json"
     };
     if (opcoes.prefer) headers["Prefer"] = opcoes.prefer;
@@ -86,7 +84,6 @@
         erro.codigo = corpo && corpo.code;
         // 23P01 = constraint anti-choque do banco: horário acabou de ser ocupado
         if (resp.status === 409 || erro.codigo === "23P01") erro.conflito = true;
-        if (resp.status === 401) { try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) {} }
         throw erro;
       });
     });
@@ -111,11 +108,9 @@
   function listarAgendamentos() {
     if (!usandoSupabase) return Promise.resolve(lerLocal());
     var desde = isoDe(new Date());
-    // Barbeiro logado lê a tabela (com nome/WhatsApp); visitante lê só a
-    // view pública de ocupados (sem dados pessoais).
-    var caminho = tokenBarbeiro()
-      ? "/rest/v1/barbearia_agendamentos?select=*&status=neq.cancelado&data=gte." + desde + "&order=data.asc,hora_inicio.asc"
-      : "/rest/v1/barbearia_horarios_ocupados?select=data,hora_inicio,hora_fim,status&data=gte." + desde + "&order=data.asc,hora_inicio.asc";
+    // Visitante lê só a view pública de ocupados (sem nome/WhatsApp de
+    // ninguém). A agenda completa só existe na gestão do dono.
+    var caminho = "/rest/v1/barbearia_horarios_ocupados?select=data,hora_inicio,hora_fim,status&data=gte." + desde + "&order=data.asc,hora_inicio.asc";
     return sbFetch(caminho).then(function (linhas) {
       return (linhas || []).map(linhaParaAgendamento);
     });
@@ -148,65 +143,10 @@
       }
     }).then(function () { return ag; });
   }
-  function atualizarAgendamento(id, mudancas) {
-    if (!usandoSupabase) {
-      var lista = lerLocal();
-      lista.forEach(function (a) { if (a.id === id) Object.assign(a, mudancas); });
-      gravarLocal(lista);
-      return Promise.resolve();
-    }
-    var corpo = {};
-    if (mudancas.status) corpo.status = STATUS_PARA_BANCO[mudancas.status] || mudancas.status;
-    return sbFetch("/rest/v1/barbearia_agendamentos?id=eq." + encodeURIComponent(id), {
-      method: "PATCH", prefer: "return=minimal", body: corpo
-    });
-  }
-  function removerAgendamento(id) {
-    if (!usandoSupabase) {
-      gravarLocal(lerLocal().filter(function (a) { return a.id !== id; }));
-      return Promise.resolve();
-    }
-    // No banco, cancelar/desbloquear = status 'cancelado' (libera o
-    // horário e mantém o histórico). Ninguém apaga linha.
-    return sbFetch("/rest/v1/barbearia_agendamentos?id=eq." + encodeURIComponent(id), {
-      method: "PATCH", prefer: "return=minimal", body: { status: "cancelado" }
-    });
-  }
-  // Login do barbeiro no Supabase Auth (e-mail + senha).
-  function loginSupabase(email, senha) {
-    return fetch(SB_URL + "/auth/v1/token?grant_type=password", {
-      method: "POST",
-      headers: { "apikey": CFG.supabaseAnonKey, "Content-Type": "application/json" },
-      body: JSON.stringify({ email: email, password: senha })
-    }).then(function (resp) {
-      return resp.json().catch(function () { return {}; }).then(function (corpo) {
-        if (!resp.ok || !corpo.access_token) throw new Error("E-mail ou senha não conferem.");
-        try { sessionStorage.setItem(TOKEN_KEY, corpo.access_token); } catch (e) {}
-        return true;
-      });
-    });
-  }
-
-  /* ---------------- serviços: banco, demo e foto ----------------
+  /* ---------------- serviços (leitura pública) ----------------
      No Supabase, os serviços vêm de barbearia_servicos (o dono edita
-     preço/duração/foto/ativo no painel e o site acompanha). Sem
-     banco, valem os de data.js + edições de demonstração guardadas
-     neste navegador. Se a busca falhar, o site usa os locais. */
-  var SERVICOS_KEY = "jj_servicos_v1";
-  function lerOverridesDemo() {
-    try { return JSON.parse(localStorage.getItem(SERVICOS_KEY)) || {}; } catch (e) { return {}; }
-  }
-  function aplicarOverridesDemo() {
-    var ov = lerOverridesDemo();
-    SERVICOS.forEach(function (s) {
-      var o = ov[s.id];
-      if (!o) return;
-      if (o.preco != null) s.preco = o.preco;
-      if (o.duracaoMin != null) s.duracaoMin = o.duracaoMin;
-      if (o.ativo != null) s.ativo = o.ativo;
-      if (o.fotoUrl) s.fotoUrl = o.fotoUrl;
-    });
-  }
+     preço/duração/foto/ativo na gestão dele e o site acompanha). Sem
+     banco, valem os de data.js. Se a busca falhar, o site usa os locais. */
   function linhaParaServico(linha) {
     var local = window.JJ.servicos.filter(function (s) { return s.id === linha.id; })[0] || {};
     return {
@@ -227,7 +167,7 @@
     };
   }
   function carregarServicos() {
-    if (!usandoSupabase) { aplicarOverridesDemo(); return Promise.resolve(false); }
+    if (!usandoSupabase) return Promise.resolve(false);
     return sbFetch("/rest/v1/barbearia_servicos?select=*&order=ordem.asc")
       .then(function (linhas) {
         if (!linhas || !linhas.length) return false;
@@ -236,110 +176,11 @@
       })
       .catch(function () { return false; }); // sem internet: fica o local
   }
-  // Confere se o login atual é mesmo o do dono (papel barbearia).
-  // Login válido mas de outra pessoa (ex.: o da VoxelLab) NÃO vê agenda.
-  function verificarPapelBarbearia() {
-    if (!usandoSupabase) return Promise.resolve(true);
-    return sbFetch("/rest/v1/rpc/tem_papel", {
-      method: "POST", body: { p_papel: "barbearia" }
-    }).then(function (r) { return r === true; });
-  }
-  function subirFotoServico(servicoId, arquivo) {
-    var ext = (arquivo.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-    var caminho = servicoId + "-" + Date.now() + "." + ext;
-    return fetch(SB_URL + "/storage/v1/object/barbearia-fotos/" + caminho, {
-      method: "POST",
-      headers: {
-        "apikey": CFG.supabaseAnonKey,
-        "Authorization": "Bearer " + (tokenBarbeiro() || CFG.supabaseAnonKey),
-        "Content-Type": arquivo.type || "image/jpeg",
-        "x-upsert": "true"
-      },
-      body: arquivo
-    }).then(function (resp) {
-      if (!resp.ok) {
-        return resp.json().catch(function () { return {}; }).then(function (corpo) {
-          throw new Error((corpo && (corpo.message || corpo.error)) ||
-            "O banco recusou a foto (confere se é JPG/PNG/WebP de até 5 MB).");
-        });
-      }
-      return SB_URL + "/storage/v1/object/public/barbearia-fotos/" + caminho;
-    });
-  }
-  // Salva preço/duração/ativo (e foto, se trocou) de um serviço.
-  // dados: {preco, duracaoMin, ativo, fotoUrl?} — fotoUrl já subida.
-  function salvarServico(id, dados) {
-    if (!usandoSupabase) {
-      var ov = lerOverridesDemo();
-      ov[id] = Object.assign({}, ov[id], dados);
-      try { localStorage.setItem(SERVICOS_KEY, JSON.stringify(ov)); }
-      catch (e) { return Promise.reject(new Error("Sem espaço neste navegador pra guardar a foto da demonstração. Tenta uma foto menor.")); }
-      var s = servicoPorId(id);
-      if (s) Object.assign(s, dados);
-      return Promise.resolve();
-    }
-    var corpo = {
-      preco_cents: Math.round(dados.preco * 100),
-      duracao_min: dados.duracaoMin,
-      ativo: dados.ativo
-    };
-    if (dados.fotoUrl) corpo.foto_url = dados.fotoUrl;
-    // return=representation: se a trava barrar (login sem papel),
-    // volta lista vazia e a gente avisa em vez de fingir que salvou.
-    return sbFetch("/rest/v1/barbearia_servicos?id=eq." + encodeURIComponent(id), {
-      method: "PATCH", prefer: "return=representation", body: corpo
-    }).then(function (linhas) {
-      if (!linhas || !linhas.length) {
-        throw new Error("Esse login não tem permissão pra editar os serviços da barbearia.");
-      }
-      var s2 = servicoPorId(id);
-      if (s2) Object.assign(s2, dados);
-    });
-  }
-  // Foto da demonstração: comprime no navegador pra caber no
-  // localStorage. Se não der pra comprimir, usa o arquivo como veio.
-  function fotoParaDemo(arquivo) {
-    return new Promise(function (resolve, reject) {
-      var leitor = new FileReader();
-      leitor.onerror = function () { reject(new Error("Não consegui ler essa foto.")); };
-      leitor.onload = function () {
-        var dataUrl = leitor.result;
-        try {
-          var img = new Image();
-          var resolvido = false;
-          function terminar(valor) { if (!resolvido) { resolvido = true; resolve(valor); } }
-          setTimeout(function () { terminar(dataUrl); }, 2500); // nunca trava o salvar
-          img.onerror = function () { terminar(dataUrl); };
-          img.onload = function () {
-            try {
-              var max = 900;
-              var escala = Math.min(1, max / Math.max(img.width, img.height));
-              var canvas = document.createElement("canvas");
-              canvas.width = Math.round(img.width * escala);
-              canvas.height = Math.round(img.height * escala);
-              canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-              terminar(canvas.toDataURL("image/jpeg", 0.82));
-            } catch (e) { terminar(dataUrl); }
-          };
-          img.src = dataUrl;
-        } catch (e) { resolve(dataUrl); }
-      };
-      leitor.readAsDataURL(arquivo);
-    });
-  }
-
-
   /* ---------------- fotos do site (capas + foto do barbeiro) ----------------
      As capas das 3 seções e a foto da seção "O barbeiro" o dono troca
-     no painel, igual às fotos dos serviços. No banco moram em
+     na gestão dele, igual às fotos dos serviços. No banco moram em
      barbearia_fotos_site (chave -> foto_url); sem foto lá, vale o
      arquivo de assets/ ou o espaço reservado elegante. */
-  var FOTOS_SITE_DEFS = [
-    { chave: "capa-na-regua", nome: "Capa — Na Régua", arquivo: "assets/secao-na-regua.jpg", tamanho: "1200 × 900" },
-    { chave: "capa-cor-e-estilo", nome: "Capa — Cor & Estilo", arquivo: "assets/secao-cor-e-estilo.jpg", tamanho: "1200 × 900" },
-    { chave: "capa-acabamento", nome: "Capa — Acabamento", arquivo: "assets/secao-acabamento.jpg", tamanho: "1200 × 900" },
-    { chave: "foto-barbeiro", nome: "Sua foto (seção O barbeiro)", arquivo: "assets/jhonjhon.jpg", tamanho: "900 × 1100" }
-  ];
   var FOTOS_SITE = {}; // { chave: fotoUrl }
   var FOTOS_SITE_KEY = "jj_fotos_site_v1";
   function lerFotosSiteDemo() {
@@ -369,37 +210,9 @@
       if (img.complete && img.naturalWidth === 0) wrap.classList.add("img-missing");
     }
   }
-  // fotoUrl: string (salvar/trocar) ou null (remover, volta ao reservado)
-  function salvarFotoSite(chave, fotoUrl) {
-    if (!usandoSupabase) {
-      var mapa = lerFotosSiteDemo();
-      if (fotoUrl) mapa[chave] = fotoUrl; else delete mapa[chave];
-      try { localStorage.setItem(FOTOS_SITE_KEY, JSON.stringify(mapa)); }
-      catch (e) { return Promise.reject(new Error("Sem espaço neste navegador pra guardar a foto da demonstração. Tenta uma foto menor.")); }
-      FOTOS_SITE = mapa;
-      return Promise.resolve();
-    }
-    if (!fotoUrl) {
-      return sbFetch("/rest/v1/barbearia_fotos_site?chave=eq." + encodeURIComponent(chave), {
-        method: "DELETE", prefer: "return=representation"
-      }).then(function (linhas) {
-        if (!linhas || !linhas.length) throw new Error("Esse login não tem permissão pra mexer nas fotos do site.");
-        delete FOTOS_SITE[chave];
-      });
-    }
-    return sbFetch("/rest/v1/barbearia_fotos_site?on_conflict=chave", {
-      method: "POST",
-      prefer: "resolution=merge-duplicates,return=representation",
-      body: { chave: chave, foto_url: fotoUrl, atualizado_em: new Date().toISOString() }
-    }).then(function (linhas) {
-      if (!linhas || !linhas.length) throw new Error("Esse login não tem permissão pra mexer nas fotos do site.");
-      FOTOS_SITE[chave] = fotoUrl;
-    });
-  }
-
   /* ---------------- dias especiais (domingo liberado / folga) ----------------
-     Domingo é fechado por padrão. Se o dono liberar um domingo no
-     painel, ele aparece pro cliente com a grade de sábado. Se ele
+     Domingo é fechado por padrão. Se o dono liberar um domingo na
+     gestão dele, ele aparece pro cliente com a grade de sábado. Se ele
      fechar um dia normal (folga/feriado), o dia sai da agenda.
      Exceções moram em barbearia_dias_especiais (banco) ou, no modo
      demonstração, neste navegador. Se a leitura falhar (ex.: SQL da
@@ -428,36 +241,6 @@
     var aberto = temExcecao ? DIAS_ESPECIAIS[iso] === true : !domingo;
     return { aberto: aberto, excecao: temExcecao, domingo: domingo };
   }
-  // aberto: true (liberar) | false (fechar/folga) | null (voltar ao normal)
-  function salvarDiaEspecial(iso, aberto) {
-    if (!usandoSupabase) {
-      var mapa = lerDiasEspeciaisDemo();
-      if (aberto === null) delete mapa[iso]; else mapa[iso] = aberto;
-      try { localStorage.setItem(DIAS_ESPECIAIS_KEY, JSON.stringify(mapa)); }
-      catch (e) { return Promise.reject(new Error("Sem espaço neste navegador pra salvar a demonstração.")); }
-      DIAS_ESPECIAIS = mapa;
-      return Promise.resolve();
-    }
-    if (aberto === null) {
-      return sbFetch("/rest/v1/barbearia_dias_especiais?data=eq." + encodeURIComponent(iso), {
-        method: "DELETE", prefer: "return=representation"
-      }).then(function (linhas) {
-        if (!linhas || !linhas.length) throw new Error("Esse login não tem permissão pra mexer nos dias da barbearia.");
-        delete DIAS_ESPECIAIS[iso];
-      });
-    }
-    // Upsert: cria ou troca a exceção daquela data. return=representation
-    // pra não fingir que salvou se a trava barrar.
-    return sbFetch("/rest/v1/barbearia_dias_especiais?on_conflict=data", {
-      method: "POST",
-      prefer: "resolution=merge-duplicates,return=representation",
-      body: { data: iso, aberto: aberto }
-    }).then(function (linhas) {
-      if (!linhas || !linhas.length) throw new Error("Esse login não tem permissão pra mexer nos dias da barbearia.");
-      DIAS_ESPECIAIS[iso] = aberto;
-    });
-  }
-
   /* ---------------- datas e horários ---------------- */
   function isoDe(data) {
     var m = String(data.getMonth() + 1).padStart(2, "0");
@@ -1028,457 +811,10 @@
     $("#bkFechar").addEventListener("click", fecharAgendamento);
   }
 
-  /* ---------------- área do barbeiro ---------------- */
-  var adminOverlay = $("#adminOverlay"), adminBody = $("#adminBody");
-  var ADMIN_KEY = "jj_admin_logado";
-  function abrirAdmin() {
-    fecharMenu();
-    adminOverlay.classList.add("open");
-    adminOverlay.setAttribute("aria-hidden", "false");
-    document.body.classList.add("locked");
-    if (lenis) lenis.stop();
-    if (usandoSupabase) {
-      if (!tokenBarbeiro()) { renderLogin(); return; }
-      verificarPapelBarbearia().then(function (ok) {
-        if (ok) renderAgenda();
-        else { try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) {} renderLogin("Esse login não é o do dono da barbearia, então a agenda não abre pra ele."); }
-      }).catch(function () { renderLogin(); });
-    }
-    else if (sessionStorage.getItem(ADMIN_KEY) === "1") renderAgenda();
-    else renderLogin();
-  }
-  function fecharAdmin() {
-    adminOverlay.classList.remove("open");
-    adminOverlay.setAttribute("aria-hidden", "true");
-    document.body.classList.remove("locked");
-    if (lenis) lenis.start();
-  }
-  ["btnAreaBarbeiro", "btnAreaBarbeiroMobile", "btnAreaBarbeiroFooter"].forEach(function (id) {
-    var b = document.getElementById(id);
-    if (b) b.addEventListener("click", abrirAdmin);
-  });
-  $("#adminClose").addEventListener("click", fecharAdmin);
-  adminOverlay.addEventListener("click", function (e) { if (e.target === adminOverlay) fecharAdmin(); });
-
-  function renderLogin(aviso) {
-    adminBody.innerHTML =
-      '<p class="eyebrow">Área do barbeiro</p>' +
-      '<h2 class="panel-title">E aí, <em>Jhon Jhon</em></h2>' +
-      '<div class="campo"><label for="admUsuario">' + (usandoSupabase ? "E-mail" : "Usuário") + '</label>' +
-        '<input id="admUsuario" type="' + (usandoSupabase ? "email" : "text") + '" autocomplete="username" placeholder="' +
-        (usandoSupabase ? "jhonjhon@barbeiro.com" : "jhonjhon") + '"></div>' +
-      '<div class="campo"><label for="admSenha">Senha</label>' +
-        '<input id="admSenha" type="password" autocomplete="current-password" placeholder="••••">' +
-        '<p class="erro" id="admErro"></p></div>' +
-      '<button type="button" class="btn btn-gold btn-big" id="admEntrar" style="width:100%">Entrar na agenda</button>' +
-      (aviso ? '<p class="erro">' + esc(aviso) + "</p>" : "") +
-      (usandoSupabase
-        ? '<p class="demo-aviso">Agenda online ligada: os agendamentos dos clientes aparecem aqui, de qualquer aparelho. Só o login do dono da barbearia abre esta área.</p>'
-        : '<p class="demo-aviso">Acesso de demonstração neste aparelho. Quando a agenda online for ligada, o login passa a ser o oficial do Jhon Jhon.</p>');
-    function tentar() {
-      var u = $("#admUsuario").value.trim();
-      var senha = $("#admSenha").value;
-      if (usandoSupabase) {
-        $("#admErro").textContent = "Entrando…";
-        loginSupabase(u, senha)
-          .then(verificarPapelBarbearia)
-          .then(function (ok) {
-            if (ok) { renderAgenda(); return; }
-            try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) {}
-            $("#admErro").textContent = "Login certo, mas esse usuário não é o dono da barbearia. A agenda só abre pro login dele.";
-          })
-          .catch(function (e) {
-          $("#admErro").textContent = e.message || "Não consegui entrar. Tenta de novo.";
-        });
-        return;
-      }
-      if (u.toLowerCase() === CFG.loginDemo.usuario && senha === CFG.loginDemo.senha) {
-        sessionStorage.setItem(ADMIN_KEY, "1");
-        renderAgenda();
-      } else {
-        $("#admErro").textContent = "Usuário ou senha não conferem.";
-      }
-    }
-    $("#admEntrar").addEventListener("click", tentar);
-    $("#admSenha").addEventListener("keydown", function (e) { if (e.key === "Enter") tentar(); });
-  }
-
-  function erroAgenda() { toast("Não consegui salvar. Confere a internet e tenta de novo."); }
-  function adminTabsHtml(ativa) {
-    return '<div class="admin-tabs" role="tablist" aria-label="Área do barbeiro">' +
-      '<button type="button" role="tab" data-admin-tab="agenda" class="' +
-        (ativa === "agenda" ? "active" : "") + '">Agenda</button>' +
-      '<button type="button" role="tab" data-admin-tab="servicos" class="' +
-        (ativa === "servicos" ? "active" : "") + '">Serviços e fotos</button>' +
-      '<button type="button" role="tab" data-admin-tab="fotos-site" class="' +
-        (ativa === "fotos-site" ? "active" : "") + '">Fotos do site</button>' +
-      '<button type="button" role="tab" data-admin-tab="dias" class="' +
-        (ativa === "dias" ? "active" : "") + '">Dias especiais</button></div>';
-  }
-  function ligarAdminTabs() {
-    $$("[data-admin-tab]", adminBody).forEach(function (b) {
-      b.addEventListener("click", function () {
-        var aba = b.getAttribute("data-admin-tab");
-        if (aba === "servicos") renderServicosAdmin();
-        else if (aba === "fotos-site") renderFotosSiteAdmin();
-        else if (aba === "dias") renderDiasAdmin();
-        else renderAgenda();
-      });
-    });
-    var sair = $("#admSair");
-    if (sair) sair.addEventListener("click", function () {
-      sessionStorage.removeItem(ADMIN_KEY);
-      try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) {}
-      fecharAdmin();
-    });
-  }
-  function renderServicosAdmin() {
-    adminBody.innerHTML = '<p style="color:var(--muted-claro)">Carregando serviços…</p>';
-    // Logado, a busca traz também os desativados (pra reativar).
-    carregarServicos().then(function () {
-      var itens = SERVICOS.map(function (s) {
-        return '<div class="servico-edit" data-edit="' + s.id + '">' +
-          '<div class="servico-edit-foto"><img src="' + imagemServico(s) + '" alt="Foto de ' +
-            esc(s.nome) + '" width="120" height="140">' +
-            '<label class="mini-btn foto-btn">Trocar foto' +
-              '<input type="file" accept="image/jpeg,image/png,image/webp" data-foto="' + s.id + '" hidden>' +
-            "</label></div>" +
-          '<div class="servico-edit-campos">' +
-            "<h3>" + esc(s.nome) + "</h3>" +
-            '<div class="servico-edit-linha">' +
-              '<label>Preço (R$)<input type="number" min="0" step="0.50" inputmode="decimal" ' +
-                'data-preco="' + s.id + '" value="' + s.preco.toFixed(2) + '"></label>' +
-              '<label>Duração (min)<input type="number" min="5" max="240" step="5" inputmode="numeric" ' +
-                'data-duracao="' + s.id + '" value="' + s.duracaoMin + '"></label>' +
-              '<label class="ativo-check"><input type="checkbox" data-ativo="' + s.id + '"' +
-                (s.ativo !== false ? " checked" : "") + "> Aparece no site</label>" +
-            "</div>" +
-            '<div class="servico-edit-acoes">' +
-              '<button type="button" class="btn btn-gold btn-small" data-salvar-servico="' + s.id + '">Salvar</button>' +
-              '<span class="servico-feedback" data-feedback="' + s.id + '" role="status"></span>' +
-            "</div>" +
-          "</div></div>";
-      }).join("");
-
-      adminBody.innerHTML =
-        '<div class="admin-head"><div><p class="eyebrow">Área do barbeiro</p>' +
-        '<h2 class="panel-title" style="margin-bottom:0">Serviços <em>e fotos</em></h2></div>' +
-        '<button type="button" class="mini-btn" id="admSair">Sair</button></div>' +
-        adminTabsHtml("servicos") +
-        '<p class="servicos-ajuda">Muda o preço, o tempo ou a foto e toca em Salvar — o site atualiza na hora. ' +
-        "Desmarcar “Aparece no site” esconde o serviço dos clientes sem apagar nada.</p>" +
-        itens +
-        (usandoSupabase
-          ? '<p class="demo-aviso">Salvando direto no banco: vale pra todo mundo que abrir o site.</p>'
-          : '<p class="demo-aviso">Modo demonstração: as mudanças ficam salvas só neste navegador, pra testar. ' +
-            "Com o banco ligado, salvam de verdade e a foto vai pra pasta da barbearia.</p>");
-      ligarAdminTabs();
-      // Prévia da foto escolhida, antes de salvar.
-      $$("[data-foto]", adminBody).forEach(function (input) {
-        input.addEventListener("change", function () {
-          var arquivo = input.files && input.files[0];
-          if (!arquivo) return;
-          var img = input.closest(".servico-edit").querySelector(".servico-edit-foto img");
-          try { img.src = URL.createObjectURL(arquivo); }
-          catch (e) { fotoParaDemo(arquivo).then(function (u) { img.src = u; }); }
-          var fb = $('[data-feedback="' + input.getAttribute("data-foto") + '"]', adminBody);
-          if (fb) fb.textContent = "Foto nova escolhida — toca em Salvar pra valer.";
-        });
-      });
-      $$("[data-salvar-servico]", adminBody).forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          var id = btn.getAttribute("data-salvar-servico");
-          var fb = $('[data-feedback="' + id + '"]', adminBody);
-          var precoNovo = parseFloat(String($('[data-preco="' + id + '"]', adminBody).value).replace(",", "."));
-          var duracaoNova = parseInt($('[data-duracao="' + id + '"]', adminBody).value, 10);
-          var ativoNovo = $('[data-ativo="' + id + '"]', adminBody).checked;
-          var arquivoFoto = $('[data-foto="' + id + '"]', adminBody).files[0];
-          if (!(precoNovo >= 0) || !(duracaoNova >= 5 && duracaoNova <= 240)) {
-            fb.textContent = "Confere o preço e a duração (5 a 240 min).";
-            return;
-          }
-          btn.disabled = true;
-          fb.textContent = arquivoFoto ? "Enviando a foto…" : "Salvando…";
-          var dados = { preco: precoNovo, duracaoMin: duracaoNova, ativo: ativoNovo };
-          var promessaFoto = Promise.resolve(null);
-          if (arquivoFoto) {
-            promessaFoto = usandoSupabase
-              ? subirFotoServico(id, arquivoFoto)
-              : fotoParaDemo(arquivoFoto);
-          }
-          promessaFoto.then(function (fotoUrl) {
-            if (fotoUrl) dados.fotoUrl = fotoUrl;
-            return salvarServico(id, dados);
-          }).then(function () {
-            btn.disabled = false;
-            fb.textContent = "Salvo ✓ Já tá valendo no site.";
-            renderVitrine();
-            toast("Serviço atualizado ✂");
-          }).catch(function (e) {
-            btn.disabled = false;
-            fb.textContent = (e && e.message) || "Não consegui salvar. Tenta de novo.";
-          });
-        });
-      });
-    });
-  }
-
-  // Aba separada: capas das seções + foto do barbeiro (não mistura
-  // com os cortes da aba Serviços e fotos).
-  function renderFotosSiteAdmin() {
-    adminBody.innerHTML = '<p style="color:var(--muted-claro)">Carregando as fotos do site…</p>';
-    carregarFotosSite().then(function () {
-
-      var itens =
-        FOTOS_SITE_DEFS.map(function (f) {
-          var atual = FOTOS_SITE[f.chave];
-          return '<div class="servico-edit" data-foto-site-item="' + f.chave + '">' +
-            '<div class="servico-edit-foto">' +
-              (atual
-                ? '<img src="' + esc(atual) + '" alt="' + esc(f.nome) + '" width="120" height="140">'
-                : '<div class="foto-site-vazia">Sem foto<br>ainda</div>') +
-              '<label class="mini-btn foto-btn">Trocar foto' +
-                '<input type="file" accept="image/jpeg,image/png,image/webp" data-foto-site="' + f.chave + '" hidden>' +
-              "</label></div>" +
-            '<div class="servico-edit-campos"><h3>' + esc(f.nome) + "</h3>" +
-              '<p class="foto-site-dica">Tamanho ideal: ' + esc(f.tamanho) + " px</p>" +
-              '<div class="servico-edit-acoes">' +
-                '<button type="button" class="btn btn-gold btn-small" data-salvar-foto-site="' + f.chave + '">Salvar</button>' +
-                (atual ? '<button type="button" class="mini-btn perigo" data-remover-foto-site="' + f.chave + '">Remover foto</button>' : "") +
-                '<span class="servico-feedback" data-feedback-foto-site="' + f.chave + '" role="status"></span>' +
-              "</div></div></div>";
-        }).join("");
-      adminBody.innerHTML =
-        '<div class="admin-head"><div><p class="eyebrow">Área do barbeiro</p>' +
-        '<h2 class="panel-title" style="margin-bottom:0">Fotos <em>do site</em></h2></div>' +
-        '<button type="button" class="mini-btn" id="admSair">Sair</button></div>' +
-        adminTabsHtml("fotos-site") +
-        '<p class="servicos-ajuda">As capas das seções e a sua foto: escolhe a foto e toca em Salvar — ' +
-        "o site atualiza na hora, sem mexer em arquivo nenhum.</p>" +
-        itens +
-        (usandoSupabase
-          ? '<p class="demo-aviso">Salvando direto no banco: vale pra todo mundo que abrir o site.</p>'
-          : '<p class="demo-aviso">Modo demonstração: as mudanças ficam salvas só neste navegador, pra testar. ' +
-            "Com o banco ligado, salvam de verdade e a foto vai pra pasta da barbearia.</p>");
-      ligarAdminTabs();
-      // Fotos do site: prévia, salvar (upload + upsert) e remover.
-      $$("[data-foto-site]", adminBody).forEach(function (input) {
-        input.addEventListener("change", function () {
-          var arquivo = input.files && input.files[0];
-          if (!arquivo) return;
-          var caixa = input.closest(".servico-edit").querySelector(".servico-edit-foto");
-          var img = caixa.querySelector("img");
-          if (!img) {
-            caixa.querySelector(".foto-site-vazia").outerHTML =
-              '<img alt="Prévia da foto" width="120" height="140">';
-            img = caixa.querySelector("img");
-          }
-          try { img.src = URL.createObjectURL(arquivo); }
-          catch (e) { fotoParaDemo(arquivo).then(function (u) { img.src = u; }); }
-          var fb = $('[data-feedback-foto-site="' + input.getAttribute("data-foto-site") + '"]', adminBody);
-          if (fb) fb.textContent = "Foto nova escolhida — toca em Salvar pra valer.";
-        });
-      });
-      $$("[data-salvar-foto-site]", adminBody).forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          var chave = btn.getAttribute("data-salvar-foto-site");
-          var fb = $('[data-feedback-foto-site="' + chave + '"]', adminBody);
-          var arquivo = $('[data-foto-site="' + chave + '"]', adminBody).files[0];
-          if (!arquivo) { fb.textContent = "Escolhe uma foto primeiro, em Trocar foto."; return; }
-          btn.disabled = true;
-          fb.textContent = "Enviando a foto…";
-          (usandoSupabase ? subirFotoServico("site-" + chave, arquivo) : fotoParaDemo(arquivo))
-            .then(function (fotoUrl) { return salvarFotoSite(chave, fotoUrl); })
-            .then(function () {
-              btn.disabled = false;
-              fb.textContent = "Salvo ✓ Já tá valendo no site.";
-              renderVitrine(); aplicarFotoBarbeiro();
-              toast("Foto do site atualizada ✂");
-              renderFotosSiteAdmin();
-            })
-            .catch(function (e) {
-              btn.disabled = false;
-              fb.textContent = (e && e.message) || "Não consegui salvar. Tenta de novo.";
-            });
-        });
-      });
-      $$("[data-remover-foto-site]", adminBody).forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          var chave = btn.getAttribute("data-remover-foto-site");
-          var fb = $('[data-feedback-foto-site="' + chave + '"]', adminBody);
-          btn.disabled = true;
-          salvarFotoSite(chave, null).then(function () {
-            renderVitrine(); aplicarFotoBarbeiro();
-            toast("Foto removida — voltou o espaço reservado.");
-            renderFotosSiteAdmin();
-          }).catch(function (e) {
-            btn.disabled = false;
-            if (fb) fb.textContent = (e && e.message) || "Não consegui remover. Tenta de novo.";
-          });
-        });
-      });
-
-    });
-  }
-  // Dias especiais: liberar um domingo ou fechar um dia (folga).
-  function renderDiasAdmin() {
-    adminBody.innerHTML = '<p style="color:var(--muted-claro)">Carregando os dias…</p>';
-    carregarDiasEspeciais().then(function () {
-      var itens = proximosDias().map(function (d) {
-        var estado, tagClasse, botao;
-        if (d.excecao && d.domingo && !d.fechado) {
-          estado = "Domingo liberado ✂"; tagClasse = "status-agendado";
-          botao = '<button type="button" class="mini-btn" data-dia-normal="' + d.iso + '">Voltar ao normal</button>';
-        } else if (d.excecao && d.fechado) {
-          estado = "Fechado (folga)"; tagClasse = "status-bloqueado";
-          botao = '<button type="button" class="mini-btn" data-dia-normal="' + d.iso + '">Voltar ao normal</button>';
-        } else if (d.domingo) {
-          estado = "Domingo fechado"; tagClasse = "status-bloqueado";
-          botao = '<button type="button" class="mini-btn" data-dia-abrir="' + d.iso + '">Liberar domingo</button>';
-        } else {
-          estado = "Aberto normal"; tagClasse = "status-concluido";
-          botao = '<button type="button" class="mini-btn perigo" data-dia-fechar="' + d.iso + '">Fechar neste dia</button>';
-        }
-        return '<div class="agenda-item dia-especial-item">' +
-          '<span class="agenda-info"><strong style="text-transform:capitalize">' + esc(dataBonita(d.iso)) + "</strong>" +
-          "<span>" + (d.domingo && !d.fechado ? "Grade de sábado: 9h–12h30 e 14h–19h" : estado) + "</span></span>" +
-          '<span class="status-tag ' + tagClasse + '">' + estado + "</span>" +
-          '<span class="agenda-acoes">' + botao + "</span></div>";
-      }).join("");
-      adminBody.innerHTML =
-        '<div class="admin-head"><div><p class="eyebrow">Área do barbeiro</p>' +
-        '<h2 class="panel-title" style="margin-bottom:0">Dias <em>especiais</em></h2></div>' +
-        '<button type="button" class="mini-btn" id="admSair">Sair</button></div>' +
-        adminTabsHtml("dias") +
-        '<p class="servicos-ajuda">Quer atender num domingo? Toca em <strong>Liberar domingo</strong> e ele ' +
-        "aparece pros clientes com o horário de sábado. Precisa de folga num dia normal? " +
-        "<strong>Fechar neste dia</strong> tira ele da agenda. <strong>Voltar ao normal</strong> desfaz.</p>" +
-        itens +
-        (usandoSupabase
-          ? '<p class="demo-aviso">Vale na hora pra todo mundo que abrir o site.</p>'
-          : '<p class="demo-aviso">Modo demonstração: fica salvo só neste navegador, pra testar.</p>');
-      ligarAdminTabs();
-      function alternar(iso, aberto, msg) {
-        salvarDiaEspecial(iso, aberto).then(function () {
-          toast(msg);
-          renderDiasAdmin();
-        }).catch(function (e) {
-          toast((e && e.message) || "Não consegui salvar. Confere a internet e tenta de novo.");
-        });
-      }
-      $$("[data-dia-abrir]", adminBody).forEach(function (b) {
-        b.addEventListener("click", function () {
-          alternar(b.getAttribute("data-dia-abrir"), true, "Domingo liberado! Já aparece pros clientes ✂");
-        });
-      });
-      $$("[data-dia-fechar]", adminBody).forEach(function (b) {
-        b.addEventListener("click", function () {
-          alternar(b.getAttribute("data-dia-fechar"), false, "Dia fechado na agenda.");
-        });
-      });
-      $$("[data-dia-normal]", adminBody).forEach(function (b) {
-        b.addEventListener("click", function () {
-          alternar(b.getAttribute("data-dia-normal"), null, "Voltou ao normal.");
-        });
-      });
-    });
-  }
-  function renderAgenda() {
-    listarAgendamentos().then(function (ags) {
-      var hojeIso = isoDe(new Date());
-      var futuros = ags.filter(function (a) { return a.dataISO >= hojeIso; })
-        .sort(function (a, b) { return (a.dataISO + a.hora).localeCompare(b.dataISO + b.hora); });
-      var porDia = {};
-      futuros.forEach(function (a) { (porDia[a.dataISO] = porDia[a.dataISO] || []).push(a); });
-      var diasHtml = Object.keys(porDia).sort().map(function (iso) {
-        var itens = porDia[iso].map(function (a) {
-          var tag = a.status === "concluido" ? '<span class="status-tag status-concluido">Concluído</span>'
-            : a.status === "bloqueado" ? '<span class="status-tag status-bloqueado">Bloqueado</span>'
-            : '<span class="status-tag status-agendado">Agendado</span>';
-          var whatsLink = a.clienteWhats
-            ? ' · <a href="https://wa.me/55' + esc(a.clienteWhats.replace(/\D/g, "").replace(/^55/, "")) +
-              '" target="_blank" rel="noopener">WhatsApp</a>'
-            : "";
-          return '<div class="agenda-item">' +
-            '<span class="agenda-hora">' + esc(a.hora) + "</span>" +
-            '<span class="agenda-info"><strong>' + esc(a.status === "bloqueado" ? "Horário bloqueado" : a.clienteNome) + "</strong>" +
-            "<span>" + esc(a.servicoNome || "") + " · " + duracaoTexto(a.duracaoMin || 30) +
-            (a.preco ? " · " + preco(a.preco) : "") + whatsLink + "</span></span>" +
-            tag +
-            '<span class="agenda-acoes">' +
-              (a.status === "agendado"
-                ? '<button type="button" class="mini-btn" data-concluir="' + a.id + '">Concluir</button>' : "") +
-              '<button type="button" class="mini-btn perigo" data-cancelar="' + a.id + '">' +
-                (a.status === "bloqueado" ? "Desbloquear" : "Cancelar") + "</button>" +
-            "</span></div>";
-        }).join("");
-        return '<div class="admin-dia"><h3 style="text-transform:capitalize">' + esc(dataBonita(iso)) +
-          (iso === hojeIso ? " · hoje" : "") + "</h3>" + itens + "</div>";
-      }).join("");
-
-      // Inícios possíveis em qualquer dia (semana + sábado), sem o almoço.
-      var inicios = {};
-      [CFG.horario.blocos.semana, CFG.horario.blocos.sabado].forEach(function (blocos) {
-        blocos.forEach(function (bloco) {
-          for (var t = minutosDe(bloco.inicio); t < minutosDe(bloco.fim); t += CFG.intervaloMin) inicios[t] = true;
-        });
-      });
-      var opcoesHora = Object.keys(inicios).map(Number).sort(function (a, b) { return a - b; })
-        .map(function (t) { return '<option value="' + horaDe(t) + '">' + horaDe(t) + "</option>"; }).join("");
-      adminBody.innerHTML =
-        '<div class="admin-head"><div><p class="eyebrow">Área do barbeiro</p>' +
-        '<h2 class="panel-title" style="margin-bottom:0">Sua <em>agenda</em></h2></div>' +
-        '<button type="button" class="mini-btn" id="admSair">Sair</button></div>' +
-        adminTabsHtml("agenda") +
-        (diasHtml || '<div class="vazio" style="margin-top:1.6rem">Nenhum agendamento por enquanto. Compartilha o site que a cadeira enche ✂</div>') +
-        '<div class="bloquear-box"><h3>Bloquear um horário</h3>' +
-          '<div class="bloquear-linha">' +
-            '<input type="date" id="blkData" value="' + hojeIso + '" min="' + hojeIso + '" aria-label="Dia do bloqueio">' +
-            '<select id="blkHora" aria-label="Hora do bloqueio">' + opcoesHora + "</select>" +
-            '<button type="button" class="btn btn-outline" id="blkBtn">Bloquear 30 min</button>' +
-          "</div></div>" +
-        (usandoSupabase
-          ? '<p class="demo-aviso">Agenda online: tudo que o cliente agenda no site cai aqui, salvo no banco.</p>'
-          : '<p class="demo-aviso">Modo demonstração: os agendamentos ficam salvos neste navegador. ' +
-            "Ligando o banco online (Supabase), a agenda passa a valer pra todo mundo ao mesmo tempo.</p>");
-
-      ligarAdminTabs();
-      $$("[data-concluir]", adminBody).forEach(function (b) {
-        b.addEventListener("click", function () {
-          atualizarAgendamento(b.getAttribute("data-concluir"), { status: "concluido" }).then(renderAgenda).catch(erroAgenda);
-        });
-      });
-      $$("[data-cancelar]", adminBody).forEach(function (b) {
-        b.addEventListener("click", function () {
-          removerAgendamento(b.getAttribute("data-cancelar")).then(function () {
-            toast("Horário liberado.");
-            renderAgenda();
-          }).catch(erroAgenda);
-        });
-      });
-      $("#blkBtn").addEventListener("click", function () {
-        var data = $("#blkData").value, hora = $("#blkHora").value;
-        if (!data) { toast("Escolhe o dia do bloqueio."); return; }
-        criarAgendamento({
-          servicoId: null, servicoNome: "Bloqueio manual", dataISO: data, hora: hora,
-          duracaoMin: 30, preco: 0, clienteNome: "", clienteWhats: "", status: "bloqueado"
-        }).then(function () { toast("Horário bloqueado: " + hora); renderAgenda(); }).catch(function (e) {
-          toast(e && e.conflito ? "Já tem cliente nesse horário!" : "Não consegui bloquear agora.");
-        });
-      });
-    }).catch(function () {
-      // Token vencido ou sem internet: volta pro login sem travar a tela.
-      if (usandoSupabase && !tokenBarbeiro()) { renderLogin(); return; }
-      adminBody.innerHTML = '<div class="vazio" style="margin-top:1.6rem">Não consegui carregar a agenda agora. ' +
-        'Confere a internet, fecha e abre de novo 🙏</div>';
-    });
-  }
-
   /* ---------------- Esc fecha overlays ---------------- */
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
-    if (adminOverlay.classList.contains("open")) fecharAdmin();
-    else if (bookingOverlay.classList.contains("open")) fecharAgendamento();
+    if (bookingOverlay.classList.contains("open")) fecharAgendamento();
     else if (detailOverlay.classList.contains("open")) fecharDetalhe(true);
     else fecharMenu();
   });
