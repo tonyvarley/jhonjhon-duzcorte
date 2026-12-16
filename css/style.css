@@ -413,8 +413,9 @@ body.locked{overflow:hidden}
 }
 
 /* painel do dono: abas + editor de serviços */
-.admin-tabs{display:flex;gap:.5rem;margin:1.4rem 0 .4rem;flex-wrap:wrap}
-.admin-tabs button{border-radius:999px;border:1px solid var(--linha-clara);background:transparent;
+.admin-tabs{display:flex;gap:.5rem;margin:1.4rem 0 .4rem;flex-wrap:nowrap;overflow-x:auto;padding-bottom:.35rem;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.admin-tabs::-webkit-scrollbar{display:none}
+.admin-tabs button{flex:0 0 auto;white-space:nowrap;border-radius:999px;border:1px solid var(--linha-clara);background:transparent;
   color:var(--texto-claro);padding:.6rem 1.2rem;font-weight:700;font-size:.92rem}
 .admin-tabs button.active{background:var(--dourado);color:var(--preto);border-color:var(--dourado)}
 .servicos-ajuda{color:var(--muted-claro);margin:1rem 0 1.4rem;font-size:.95rem}
@@ -451,3 +452,8 @@ body.locked{overflow:hidden}
 .localizacao-mapa{border-radius:22px;overflow:hidden;border:1px solid var(--linha-clara);box-shadow:0 24px 60px rgba(0,0,0,.5)}
 .localizacao-mapa iframe{display:block;width:100%;height:380px;border:0}
 @media(max-width:900px){.localizacao-inner{grid-template-columns:1fr}.localizacao-mapa iframe{height:320px}}
+
+/* fotos do site no painel (capas + foto do barbeiro) */
+.fotos-site-titulo{font-family:var(--font-display);font-weight:400;text-transform:uppercase;letter-spacing:.03em;color:var(--dourado);font-size:1.15rem;margin:1.6rem 0 .4rem}
+.foto-site-vazia{width:104px;height:122px;border-radius:12px;border:1px dashed var(--linha-clara);display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted-claro);font-size:.85rem;background:#0A0A0A}
+.foto-site-dica{color:var(--muted-claro);font-size:.9rem}
