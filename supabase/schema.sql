@@ -1,0 +1,13 @@
+-- ============================================================
+-- NÃO USE ESTE ARQUIVO. Ele é só um aviso.
+--
+-- O banco da barbearia mora DENTRO do projeto voxellab-3d do
+-- Supabase (limite de projetos gratuitos), separado da VoxelLab
+-- por travas de login. O arquivo certo, único, é:
+--
+--     supabase/INSTALAR-TUDO.sql
+--
+-- Ele cria a agenda, os serviços editáveis, a pasta de fotos da
+-- barbearia E as travas que separam os dois logins. Rode só ele,
+-- seguindo o GUIA-PASSO-A-PASSO.md na raiz do projeto.
+-- ============================================================

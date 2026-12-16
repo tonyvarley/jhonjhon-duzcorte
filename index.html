@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JHONJHON DUZCORTE — Barbearia no Jacarecanga | Agende seu horário</title>
+<meta name="description" content="Barbearia JHONJHON DUZCORTE no Jacarecanga, Fortaleza. Degradê, barba, nevou, luzes, pigmentação e mais. Agende seu horário online, de segunda a sábado.">
+<meta property="og:title" content="JHONJHON DUZCORTE — Sai daqui na régua">
+<meta property="og:description" content="Degradê, barba, nevou, luzes e pigmentação no Jacarecanga. Agende seu horário online.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="assets/logo.jpg">
+<meta name="theme-color" content="#0A0A0A">
+<link rel="icon" type="image/jpeg" href="assets/logo.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=4">
+</head>
+<body>
+
+<!-- LOADER -->
+<div id="loader" aria-hidden="true">
+  <div class="loader-inner">
+    <img class="loader-logo" src="assets/logo.jpg" alt="" width="120" height="120">
+    <div class="loader-mask"><span class="loader-name">JHONJHON</span></div>
+    <div class="loader-mask"><span class="loader-sub">DUZCORTE</span></div>
+    <div class="loader-bar"><span id="loaderFill"></span></div>
+    <div class="loader-count"><span id="loaderCount">0</span>%</div>
+  </div>
+</div>
+
+<!-- CURSOR -->
+<div id="cursorDot" aria-hidden="true"></div>
+<div id="cursorRing" aria-hidden="true"><span>Ver</span></div>
+
+<!-- HEADER -->
+<header id="header">
+  <a class="brand" href="#inicio" aria-label="JHONJHON DUZCORTE — início">
+    <span class="brand-logo"><img src="assets/logo.jpg" alt="Logo JHON JHON Barbeiro" width="44" height="44"></span>
+    <span class="brand-text">JHONJHON<em>DUZCORTE</em></span>
+  </a>
+  <nav class="nav-desktop" aria-label="Menu principal">
+    <a href="#servicos">Serviços</a>
+    <a href="#sobre">O barbeiro</a>
+    <a href="#depoimentos">Quem corta aqui</a>
+    <a href="#contato">Contato</a>
+  </nav>
+  <div class="header-actions">
+    <button class="btn btn-ghost btn-small" id="btnAreaBarbeiro" type="button">Área do barbeiro</button>
+    <button class="btn btn-gold btn-small magnetic" data-agendar type="button">Agendar horário</button>
+    <button id="menuBtn" type="button" aria-label="Abrir menu" aria-expanded="false"><span></span><span></span></button>
+  </div>
+</header>
+
+<!-- MENU MOBILE -->
+<div id="menuMobile" aria-hidden="true">
+  <nav aria-label="Menu">
+    <a href="#servicos">Serviços</a>
+    <a href="#sobre">O barbeiro</a>
+    <a href="#depoimentos">Quem corta aqui</a>
+    <a href="#contato">Contato</a>
+    <button class="btn btn-gold" data-agendar type="button">Agendar horário</button>
+    <button class="btn btn-ghost" id="btnAreaBarbeiroMobile" type="button">Área do barbeiro</button>
+  </nav>
+</div>
+
+<main>
+  <!-- HERO -->
+  <section id="inicio" class="hero">
+    <div class="hero-bg" aria-hidden="true"></div>
+    <div class="hero-sparks" aria-hidden="true"></div>
+    <div class="hero-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="hero-content">
+      <p class="hero-eyebrow reveal-hero">Barbearia · Jacarecanga — Fortaleza</p>
+      <h1 class="hero-title" aria-label="Sai daqui na régua">
+        <span class="line line-1" data-split>SAI DAQUI</span>
+        <span class="line line-2"><em data-split>na régua.</em></span>
+      </h1>
+      <div class="hero-logo-wrap reveal-hero">
+        <img class="hero-logo" src="assets/logo.jpg" alt="Logo JHON JHON Barbeiro — tesoura dourada" width="220" height="220">
+      </div>
+      <p class="hero-text reveal-hero">Degradê, barba, nevou, luzes e pigmentação com o Jhon Jhon — um barbeiro só, capricho em cada cadeira.</p>
+      <div class="hero-buttons reveal-hero">
+        <button class="btn btn-gold btn-big magnetic" data-agendar type="button">Agendar horário</button>
+        <a class="btn btn-outline btn-big magnetic" href="#servicos">Ver serviços</a>
+      </div>
+    </div>
+    <div class="hero-strip reveal-hero">
+      <div><strong>9</strong><span>serviços</span></div>
+      <div><strong>Seg–Sáb</strong><span>aberto</span></div>
+      <div><strong>+1,1 mil</strong><span>no Instagram</span></div>
+    </div>
+  </section>
+
+  <!-- MANIFESTO -->
+  <section class="manifesto">
+    <p id="manifestoText">Aqui não tem pressa nem corte no automático. Tem régua, tem detalhe e tem um barbeiro que conhece seu cabelo pelo nome.</p>
+  </section>
+
+  <!-- SERVIÇOS -->
+  <section id="servicos" class="servicos">
+    <div class="section-head">
+      <p class="eyebrow">Serviços &amp; preços</p>
+      <h2 class="section-title" data-words>Escolhe o teu <em>estilo</em></h2>
+      <p class="section-sub">Toque num serviço pra ver os detalhes e já agendar com o Jhon Jhon.</p>
+    </div>
+    <div class="section-bar" id="sectionBar" role="tablist" aria-label="Seções de serviços">
+      <span class="section-pill" id="sectionPill" aria-hidden="true"></span>
+    </div>
+    <div id="secoesWrap"></div>
+  </section>
+
+  <!-- SOBRE -->
+  <section id="sobre" class="sobre">
+    <div class="sobre-grid">
+      <div class="sobre-foto ph-wrap" data-ph="assets/jhonjhon.jpg" data-ph-size="900 × 1100" data-ph-label="Foto do Jhon Jhon trabalhando">
+        <img src="assets/jhonjhon.jpg" alt="Jhon Jhon, barbeiro da JHONJHON DUZCORTE" width="900" height="1100" loading="lazy">
+      </div>
+      <div class="sobre-texto">
+        <p class="eyebrow">O barbeiro</p>
+        <h2 class="section-title" data-words>Um só nome, <em>uma só régua</em></h2>
+        <p>Na JHONJHON DUZCORTE quem te atende é o próprio Jhon Jhon — do degradê do dia a dia ao nevou que para o quarteirão. Sem fila de espera: você agenda, chega e senta na cadeira.</p>
+        <ul class="sobre-lista">
+          <li>Atendimento com horário marcado</li>
+          <li>Do social clássico à colorimetria</li>
+          <li>No coração do Jacarecanga</li>
+        </ul>
+        <button class="btn btn-gold magnetic" data-agendar type="button">Agendar com o Jhon Jhon</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- DEPOIMENTOS -->
+  <section id="depoimentos" class="depoimentos">
+    <div class="section-head">
+      <p class="eyebrow">Quem corta aqui</p>
+      <h2 class="section-title" data-words>Palavra de <em>cliente</em></h2>
+    </div>
+    <div class="depo-track" id="depoTrack" aria-label="Depoimentos — arraste para o lado"></div>
+    <div class="numeros">
+      <div><strong data-count="9">0</strong><span>serviços no menu</span></div>
+      <div><strong data-count="6">0</strong><span>dias por semana</span></div>
+      <div><strong data-count="1100" data-prefix="+">0</strong><span>seguidores no Instagram</span></div>
+    </div>
+  </section>
+
+  <!-- CHAMADA FINAL -->
+  <section class="chamada">
+    <div class="hero-sparks" aria-hidden="true"></div>
+    <p class="eyebrow">Bora?</p>
+    <h2 class="chamada-title" data-words>Seu horário tá <em>te esperando</em></h2>
+    <button class="btn btn-gold btn-big magnetic" data-agendar type="button">Agendar agora</button>
+    <p class="chamada-sub">Segunda a sábado · Tv. Isaura, 170 — Jacarecanga</p>
+  </section>
+</main>
+
+<!-- RODAPÉ -->
+<footer id="contato">
+  <div class="footer-grid">
+    <div>
+      <p class="footer-brand">JHONJHON <em>DUZCORTE</em></p>
+      <p class="footer-text">Barbearia no Jacarecanga, Fortaleza.<br>Um barbeiro, uma régua, zero pressa.</p>
+    </div>
+    <div>
+      <p class="footer-label">Onde</p>
+      <p>Tv. Isaura, 170<br>Jacarecanga — Fortaleza</p>
+      <a class="footer-link" href="https://www.google.com/maps/search/?api=1&amp;query=Tv.+Isaura%2C+170+-+Jacarecanga%2C+Fortaleza" target="_blank" rel="noopener">Ver no mapa →</a>
+    </div>
+    <div>
+      <p class="footer-label">Quando</p>
+      <p>Segunda a sábado<br><span id="footerHorario">Seg–Sex 9h–12h e 14h–19h<br>Sáb 9h–12h30 e 14h–19h</span><br>Domingo fechado</p>
+    </div>
+    <div>
+      <p class="footer-label">Fala com a gente</p>
+      <a class="footer-link" id="footerWhats" href="#" target="_blank" rel="noopener">WhatsApp</a>
+      <a class="footer-link" href="https://www.instagram.com/jhonjhon_duzcorte" target="_blank" rel="noopener">Instagram @jhonjhon_duzcorte</a>
+      <button class="footer-link footer-btn" id="btnAreaBarbeiroFooter" type="button">Área do barbeiro</button>
+    </div>
+  </div>
+  <p class="footer-giant" aria-hidden="true">JHONJHON</p>
+  <p class="footer-copy">© <span id="anoAtual"></span> JHONJHON DUZCORTE · Jacarecanga, Fortaleza</p>
+</footer>
+
+<!-- DETALHE DO SERVIÇO -->
+<div id="detailOverlay" class="overlay" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Detalhe do serviço">
+  <div class="detail-bg" id="detailBg"></div>
+  <p class="detail-giant" id="detailGiant" aria-hidden="true"></p>
+  <button class="overlay-close" id="detailClose" type="button" aria-label="Fechar detalhe">×</button>
+  <button class="detail-arrow detail-prev" id="detailPrev" type="button" aria-label="Serviço anterior">←</button>
+  <button class="detail-arrow detail-next" id="detailNext" type="button" aria-label="Próximo serviço">→</button>
+  <div class="detail-content" id="detailContent"></div>
+</div>
+
+<!-- AGENDAMENTO -->
+<div id="bookingOverlay" class="overlay overlay-panel" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Agendar horário">
+  <div class="panel">
+    <button class="overlay-close" id="bookingClose" type="button" aria-label="Fechar agendamento">×</button>
+    <p class="eyebrow">Agendamento</p>
+    <h2 class="panel-title">Marca teu <em>horário</em></h2>
+    <ol class="steps" id="bookingSteps">
+      <li data-step="1" class="active">Serviço</li>
+      <li data-step="2">Dia</li>
+      <li data-step="3">Hora</li>
+      <li data-step="4">Seus dados</li>
+    </ol>
+    <div id="bookingBody"></div>
+  </div>
+</div>
+
+<!-- ÁREA DO BARBEIRO -->
+<div id="adminOverlay" class="overlay overlay-panel" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Área do barbeiro">
+  <div class="panel panel-wide">
+    <button class="overlay-close" id="adminClose" type="button" aria-label="Fechar área do barbeiro">×</button>
+    <div id="adminBody"></div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lenis@1.1.14/dist/lenis.min.js"></script>
+<script src="js/data.js?v=4"></script>
+<script src="js/main.js?v=4"></script>
+</body>
+</html>
